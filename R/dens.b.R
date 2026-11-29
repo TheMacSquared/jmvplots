@@ -10,7 +10,11 @@ densClass <- if (requireNamespace("jmvcore", quietly = TRUE)) {
                 image <- self$results$plot
             },
             .run = function() {
-                if (is.null(self$options$var)) {
+                if (self$options$mode == "wide") {
+                    if (length(self$options$vars) == 0) {
+                        return()
+                    }
+                } else if (is.null(self$options$var)) {
                     return()
                 }
 
@@ -19,6 +23,16 @@ densClass <- if (requireNamespace("jmvcore", quietly = TRUE)) {
             #### Plot functions ----
             .preparePlotData = function() {
                 image <- self$results$plot
+
+                if (self$options$mode == "wide") {
+                    # jUPWR: several columns, one density per column (the
+                    # column takes the place of the grouping variable);
+                    # missing values are removed per column
+                    long <- wideToLong(self$data, unlist(self$options$vars))
+                    insertWideCountsNotice(self, long)
+                    image$setState(data.frame(y = long$y, group = long$x))
+                    return()
+                }
 
                 group <- self$options$group
                 if (is.null(group)) {
@@ -38,9 +52,15 @@ densClass <- if (requireNamespace("jmvcore", quietly = TRUE)) {
                     return(FALSE)
                 }
 
-                group <- self$options$group
+                wide <- self$options$mode == "wide"
+                # in the wide mode the columns are the groups (any non-NULL
+                # value selects the grouped branches below)
+                group <- if (wide) ".columns" else self$options$group
 
                 state <- image$state
+                if (wide && nrow(state) == 0) {
+                    stop("Brak obserwacji dla wykresu gęstości.", call. = FALSE)
+                }
                 if (!is.null(group) && is.factor(state$group)) {
                     # wrap long legend labels (colours still come from ggtheme)
                     wrapped <- jmvcore::wrapLabels(levels(state$group))
@@ -99,9 +119,9 @@ densClass <- if (requireNamespace("jmvcore", quietly = TRUE)) {
                 }
 
                 labelDefaults <- list(
-                    xLabel = self$options$var,
+                    xLabel = if (wide) .("Value") else self$options$var,
                     yLabel = .("Density"),
-                    groupLabel = self$options$group
+                    groupLabel = if (wide) NULL else self$options$group
                 )
                 p <- p +
                     setLabels(options = self$options, defaults = labelDefaults) +

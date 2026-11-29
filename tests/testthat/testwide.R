@@ -118,3 +118,23 @@ testthat::test_that("jmvbar syntax: wide format is reproduced", {
                                rendered[intersect(stats, names(rendered))])
     }
 })
+
+testthat::test_that("dens wide: one density per column", {
+    res <- scatr::dens(data = wideData, mode = "wide", vars = c("przed", "po", "po_pol_roku"))
+    state <- res$plot$state
+    testthat::expect_equal(levels(state$group), c("przed", "po", "po_pol_roku"))
+    testthat::expect_equal(as.integer(table(state$group)), c(4, 5, 4))
+    p <- jamoviGgplot(res, ".densPlot")
+    testthat::expect_equal(length(unique(ggplot2::layer_data(p, 1)$group)), 3)
+
+    faceted <- scatr::dens(
+        data = wideData, mode = "wide", vars = c("przed", "po"), densFacet = TRUE
+    )
+    built <- ggplot2::ggplot_build(jamoviGgplot(faceted, ".densPlot"))
+    testthat::expect_equal(nrow(built$layout$layout), 2)
+})
+
+testthat::test_that("dens: one variable unchanged by default", {
+    res <- scatr::dens(data = ToothGrowth, var = "len", group = "supp")
+    testthat::expect_equal(levels(res$plot$state$group), c("OJ", "VC"))
+})
