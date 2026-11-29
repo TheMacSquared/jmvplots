@@ -17,6 +17,8 @@ options:
           title: Continuous
         - name: counts
           title: Counts
+        - name: wide
+          title: Several variables
       default: continuous
 
     - name: data
@@ -86,6 +88,43 @@ options:
         - factor
 
     - name: countsgroup
+      title: Grouping Variable
+      type: Variable
+      default: null
+      suggested:
+        - nominal
+      permitted:
+        - factor
+
+    # jUPWR: several categorical columns (one measurement per column), one bar
+    # per column with the count or percentage of the chosen category
+    - name: vars
+      title: Variables
+      type: Variables
+      default: null
+      suggested:
+        - nominal
+        - ordinal
+      permitted:
+        - factor
+
+    # the category shown by the bars; js/jmvbar.js points the selector at the
+    # first column (a Level option refers to a single variable)
+    - name: wideEvent
+      title: Category
+      type: Level
+
+    - name: wideStat
+      title: Show
+      type: List
+      options:
+        - name: percent
+          title: Percentage
+        - name: count
+          title: Count
+      default: percent
+
+    - name: wideGroup
       title: Grouping Variable
       type: Variable
       default: null

@@ -645,3 +645,66 @@ insertWideCountsNotice <- function(self, long) {
     )
     self$results$insert(1, notice)
 }
+
+#' Several categorical columns to long format (jUPWR, jmvbar "Several
+#' variables")
+#'
+#' Like wideToLong(), but the values stay categories (as text). Missing values
+#' are removed per column; with `listwise` only rows complete in every column
+#' (and in the grouping variable) are kept.
+#'
+#' @param data The data
+#' @param vars The column names, one bar per column
+#' @param group An optional grouping variable
+#' @param listwise Keep only complete rows
+#' @return A data frame with `x` (column, factor), `value` (character) and
+#'   optionally `group` (factor)
+#' @keywords internal
+wideCategoriesToLong <- function(data, vars, group = NULL, listwise = FALSE) {
+    values <- lapply(data[vars], as.character)
+    keep <- rep(TRUE, nrow(data))
+    if (listwise) {
+        keep <- stats::complete.cases(as.data.frame(values))
+        if (!is.null(group)) {
+            keep <- keep & !is.na(data[[group]])
+        }
+    }
+
+    n <- sum(keep)
+    long <- data.frame(
+        x = factor(rep(vars, each = n), levels = vars),
+        value = unlist(lapply(values, function(v) v[keep]), use.names = FALSE),
+        stringsAsFactors = FALSE
+    )
+    if (!is.null(group)) {
+        long$group <- factor(rep(data[[group]][keep], length(vars)))
+    }
+    long[!is.na(long$value), , drop = FALSE]
+}
+
+#' The category shown in jmvbar "Several variables" (jUPWR)
+#'
+#' The chosen level when some column has it, otherwise the second category of
+#' the first column (the first one when there is only one), as the selector's
+#' default.
+#'
+#' @param data The data
+#' @param vars The column names
+#' @param chosen The value of the Level option
+#' @return A single category (character) or NULL when there are no categories
+#' @keywords internal
+wideEventLevel <- function(data, vars, chosen = NULL) {
+    columnLevels <- function(v) {
+        col <- data[[v]]
+        if (is.factor(col)) levels(col) else sort(unique(as.character(stats::na.omit(col))))
+    }
+    all <- unique(unlist(lapply(vars, columnLevels)))
+    if (!is.null(chosen) && length(chosen) == 1 && chosen %in% all) {
+        return(chosen)
+    }
+    first <- columnLevels(vars[1])
+    if (length(first) == 0) {
+        return(NULL)
+    }
+    first[min(2, length(first))]
+}

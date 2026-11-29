@@ -51,3 +51,70 @@ testthat::test_that("long format is unchanged by default", {
     res <- scatr::jmvbox(data = ToothGrowth, var = "len", group1 = "supp")
     testthat::expect_equal(sort(unique(as.character(res$plot$state$x))), c("OJ", "VC"))
 })
+
+#' jmvbar "Several variables": several categorical columns (jUPWR)
+
+wideCatData <- data.frame(
+    przed = factor(c("nie", "nie", "tak", NA, "nie", "tak"), levels = c("nie", "tak")),
+    po = factor(c("tak", "tak", "tak", "nie", "tak", "nie"), levels = c("nie", "tak")),
+    grupa = factor(c("a", "b", "a", "b", "a", "b"))
+)
+
+testthat::test_that("wideEventLevel: chosen category, otherwise the second one", {
+    testthat::expect_equal(scatr:::wideEventLevel(wideCatData, c("przed", "po")), "tak")
+    testthat::expect_equal(scatr:::wideEventLevel(wideCatData, c("przed", "po"), "nie"), "nie")
+    # a category that no column has falls back to the default
+    testthat::expect_equal(scatr:::wideEventLevel(wideCatData, c("przed", "po"), "brak"), "tak")
+})
+
+testthat::test_that("jmvbar wide: percentage of the category per column", {
+    res <- scatr::jmvbar(data = wideCatData, mode = "wide", vars = c("przed", "po"))
+    state <- res$plot$state
+    testthat::expect_equal(levels(state$x), c("przed", "po"))
+    # missing values removed per column: przed 2 of 5, po 4 of 6
+    testthat::expect_equal(state$y, c(40, 400 / 6))
+    # jamovi renders without the data: the axis title reads the state
+    testthat::expect_equal(unique(state$.event), "tak")
+})
+
+testthat::test_that("jmvbar wide: counts, chosen category, listwise, groups", {
+    res <- scatr::jmvbar(
+        data = wideCatData, mode = "wide", vars = c("przed", "po"),
+        wideEvent = "nie", wideStat = "count"
+    )
+    testthat::expect_equal(res$plot$state$y, c(3, 2))
+
+    res <- scatr::jmvbar(
+        data = wideCatData, mode = "wide", vars = c("przed", "po"),
+        wideStat = "count", naOmit = TRUE
+    )
+    testthat::expect_equal(res$plot$state$y, c(2, 4))
+
+    res <- scatr::jmvbar(
+        data = wideCatData, mode = "wide", vars = c("przed", "po"), wideGroup = "grupa"
+    )
+    state <- res$plot$state
+    testthat::expect_equal(as.character(state$group), c("a", "b", "a", "b"))
+    # przed: a = 1 of 3, b = 1 of 2; po: a = 3 of 3, b = 1 of 3
+    testthat::expect_equal(state$y, c(100 / 3, 50, 100, 100 / 3))
+})
+
+testthat::test_that("jmvbar syntax: wide format is reproduced", {
+    for (args in list(
+        list(),
+        list(wideGroup = "grupa"),
+        list(wideStat = "count", naOmit = TRUE, wideEvent = "nie")
+    )) {
+        res <- do.call(scatr::jmvbar, c(
+            list(data = wideCatData, mode = "wide", vars = c("przed", "po")),
+            args
+        ))
+        syntax <- res$.__enclos_env__$private$.parent$asSource()
+        testthat::expect_true(grepl("pivot_longer", syntax, fixed = TRUE))
+        stats <- c("x", "y", "group")
+        rendered <- ggplot2::layer_data(jamoviGgplot(res, ".barPlot"), 1)
+        emitted <- ggplot2::layer_data(syntaxGgplot(res, wideCatData), 1)
+        testthat::expect_equal(emitted[intersect(stats, names(emitted))],
+                               rendered[intersect(stats, names(rendered))])
+    }
+})

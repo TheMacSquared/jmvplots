@@ -15,6 +15,8 @@ jmvbarClass <- if (requireNamespace("jmvcore", quietly = TRUE)) {
                     return(self$options$congroup2)
                 } else if (mode == "counts") {
                     return(self$options$countsgroup)
+                } else if (mode == "wide") {
+                    return(self$options$wideGroup)
                 }
 
                 return(NULL)
@@ -38,16 +40,20 @@ jmvbarClass <- if (requireNamespace("jmvcore", quietly = TRUE)) {
                 image <- self$results$plot
             },
             .run = function() {
-                mode <- self$options$mode
-                if (
-                    (mode == "categorical" && is.null(self$options$catvar)) ||
-                        (mode == "continuous" && is.null(self$options$convar)) ||
-                        (mode == "counts" && is.null(self$options$counts))
-                ) {
+                if (!private$.hasVariables()) {
                     return()
                 }
 
                 private$.preparePlotData()
+            },
+            .hasVariables = function() {
+                mode <- self$options$mode
+                !(
+                    (mode == "categorical" && is.null(self$options$catvar)) ||
+                        (mode == "continuous" && is.null(self$options$convar)) ||
+                        (mode == "counts" && is.null(self$options$counts)) ||
+                        (mode == "wide" && length(self$options$vars) == 0)
+                )
             },
             #### Plot functions ----
             .preparePlotData = function() {
@@ -60,9 +66,57 @@ jmvbarClass <- if (requireNamespace("jmvcore", quietly = TRUE)) {
                     df <- private$.prepareCategoricalPlotData()
                 } else if (mode == "counts") {
                     df <- private$.prepareCountsPlotData()
+                } else if (mode == "wide") {
+                    df <- private$.prepareWidePlotData()
                 }
 
                 image$setState(df)
+            },
+            .prepareWidePlotData = function() {
+                # jUPWR: one bar per column with the count or percentage of
+                # one category; missing values are removed per column
+                vars <- unlist(self$options$vars)
+                group <- self$options$wideGroup
+                long <- wideCategoriesToLong(
+                    self$data,
+                    vars,
+                    group,
+                    listwise = self$options$naOmit
+                )
+                insertWideCountsNotice(self, long)
+
+                # from the data, never from a previous state
+                event <- wideEventLevel(self$data, vars, self$options$wideEvent)
+                if (is.null(event)) {
+                    event <- NA_character_
+                }
+                if (is.null(group)) {
+                    long <- dplyr::group_by(long, x)
+                } else {
+                    long <- dplyr::group_by(long, x, group)
+                }
+                if (self$options$wideStat == "percent") {
+                    df <- dplyr::summarize(long, y = 100 * mean(value == event), .groups = "drop")
+                } else {
+                    df <- dplyr::summarize(long, y = sum(value == event), .groups = "drop")
+                }
+                df <- as.data.frame(df)
+                # the data are not loaded when the plot is rendered: keep the
+                # category for the axis title in the state
+                df$.event <- rep(event, nrow(df))
+                return(df)
+            },
+            .wideEvent = function() {
+                state <- self$results$plot$state
+                if (is.data.frame(state) && ".event" %in% names(state) && nrow(state) > 0) {
+                    return(state$.event[1])
+                }
+                event <- wideEventLevel(
+                    self$data,
+                    unlist(self$options$vars),
+                    self$options$wideEvent
+                )
+                if (is.null(event)) NA_character_ else event
             },
             .prepareCategoricalPlotData = function() {
                 var <- self$options$catvar
@@ -210,6 +264,9 @@ jmvbarClass <- if (requireNamespace("jmvcore", quietly = TRUE)) {
                 }
 
                 data <- image$state
+                if (self$options$mode == "wide" && nrow(data) == 0) {
+                    stop("Brak obserwacji dla wykresu słupkowego.", call. = FALSE)
+                }
                 if (self$options$naOmit) {
                     data <- data |>
                         dplyr::filter(!is.na(x))
@@ -345,6 +402,17 @@ jmvbarClass <- if (requireNamespace("jmvcore", quietly = TRUE)) {
                 } else if (mode == "counts") {
                     xLabel <- self$options$countsLabels
                     yLabel <- self$options$counts
+                } else if (mode == "wide") {
+                    # the columns name themselves; the y axis names the category
+                    xLabel <- NULL
+                    yLabel <- jmvcore::format(
+                        if (self$options$wideStat == "percent") {
+                            .("Share of {level} (%)")
+                        } else {
+                            .("Count of {level}")
+                        },
+                        level = private$.wideEvent()
+                    )
                 }
 
                 return(list(xLabel = xLabel, yLabel = yLabel, groupLabel = self$group))
@@ -449,16 +517,14 @@ jmvbarClass <- if (requireNamespace("jmvcore", quietly = TRUE)) {
         ),
         public = list(
             asSource = function() {
-                mode <- self$options$mode
-                if (
-                    (mode == "categorical" && is.null(self$options$catvar)) ||
-                        (mode == "continuous" && is.null(self$options$convar)) ||
-                        (mode == "counts" && is.null(self$options$counts))
-                ) {
+                if (!private$.hasVariables()) {
                     return("")
                 }
 
-                data_prep_code <- generateDataPrepCode(self$options)
+                data_prep_code <- generateDataPrepCode(
+                    self$options,
+                    wideEvent = if (self$options$mode == "wide") private$.wideEvent()
+                )
                 call_list <- private$.getPlotCallList(
                     data = self$data,
                     theme = getSyntaxThemeColors(self$options$theme, self$options$palette)

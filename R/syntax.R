@@ -166,8 +166,37 @@ formatValueForCode <- function(val) {
 #' @param plotType The type of plot ("bar", "box", "hist", "line", "pareto", "scat")
 #' @return A character string of R code
 #' @keywords internal
-generateDataPrepCode <- function(options, plotType = "bar") {
-    if (plotType == "bar") {
+generateDataPrepCode <- function(options, plotType = "bar", wideEvent = NULL) {
+    if (plotType == "bar" && options$mode == "wide") {
+        # jUPWR: several categorical columns, the count or percentage of one
+        # category per column (see wideCategoriesToLong())
+        vars <- unlist(options$vars)
+        group <- asSymbol(options$wideGroup)
+        cols <- paste(vapply(vars, asSymbol, character(1)), collapse = ", ")
+        levelsCode <- paste0("c(", paste(vapply(vars, quoteString, character(1)), collapse = ", "), ")")
+        selectCode <- if (is.null(group)) cols else sprintf("%s, group = %s", cols, group)
+        code <- sprintf(
+            "data |>\n  select(%s) |>\n  mutate(across(c(%s), as.character))",
+            selectCode,
+            cols
+        )
+        if (options$naOmit) {
+            code <- paste0(code, " |>\n  filter(if_all(everything(), ~ !is.na(.x)))")
+        }
+        yCode <- if (options$wideStat == "percent") {
+            sprintf("100 * mean(value == %s)", quoteString(wideEvent))
+        } else {
+            sprintf("sum(value == %s)", quoteString(wideEvent))
+        }
+        code <- paste0(code, sprintf(
+            " |>\n  tidyr::pivot_longer(c(%s), names_to = 'x', values_to = 'value') |>\n  filter(!is.na(value)) |>\n  mutate(x = factor(x, levels = %s)%s) |>\n  group_by(%s) |>\n  summarize(y = %s, .groups = 'drop')",
+            cols,
+            levelsCode,
+            if (is.null(group)) "" else ", group = factor(group)",
+            if (is.null(group)) "x" else "x, group",
+            yCode
+        ))
+    } else if (plotType == "bar") {
         mode <- options$mode
         if (mode == "categorical") {
             var <- asSymbol(options$catvar)

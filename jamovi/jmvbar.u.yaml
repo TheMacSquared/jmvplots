@@ -14,6 +14,8 @@ children:
         title: Continuous
       - name: counts
         title: Counts
+      - name: wide
+        title: Several variables
     children:
       - type: Content
         name: categorical
@@ -147,6 +149,45 @@ children:
                     name: countsgroup
                     maxItemCount: 1
                     isTarget: true
+      - type: Content
+        name: wide
+        children:
+          - type: VariableSupplier
+            persistentItems: false
+            stretchFactor: 1
+            children:
+              - type: TargetLayoutBox
+                label: Variables
+                children:
+                  - type: VariablesListBox
+                    name: vars
+                    isTarget: true
+              - type: TargetLayoutBox
+                label: Grouping Variable
+                children:
+                  - type: VariablesListBox
+                    name: wideGroup
+                    maxItemCount: 1
+                    isTarget: true
+          - type: LayoutBox
+            margin: large
+            stretchFactor: 1
+            children:
+              - type: Label
+                label: Bars for one category
+                children:
+                  - type: LevelSelector
+                    name: wideEvent
+                    defaultLevelIndex: 1
+                    enable: (vars)
+                  - type: RadioButton
+                    name: wideStat_percent
+                    optionName: wideStat
+                    optionPart: percent
+                  - type: RadioButton
+                    name: wideStat_count
+                    optionName: wideStat
+                    optionPart: count
   - type: CollapseBox
     label: General Options
     collapsed: true
